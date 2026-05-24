@@ -93,6 +93,19 @@ Phase 1–5 各自将有独立 spec，**不在本文档展开**。
 
 ## 3. Phase 0 详细设计
 
+### 3.0 范围裁剪与实施策略
+
+Phase 0 的目标不是把所有 mock 社交功能一次性改成真数据。更准确的边界是：
+
+- **真数据**：认证、当前用户 profile、邀请 token、`/me` 的档案与邀请管理。
+- **保留 mock**：Feed、Network、Search、Notifications、DMs、PostDetail、Compose、DMThread 的内容仍来自 `mesh-data.ts`。
+- **真路由**：auth 路由、6 个顶层 tab 路由、`/me`。
+- **临时兼容**：原型里的非 tab 导航（profile/post detail/compose/dm thread）先通过一个 legacy nav adapter 维持可点击，不要求 deep link。
+
+这解决 Phase 0 标题“替换 mock”和验收标准“只迁 3 个屏幕”的冲突：Phase 0 替换的是**身份与 profile/invite 这条主链路的 mock**；其他社交数据在 Phase 1–3 替换。
+
+Phase 0 完成后，应用应该能作为邀请制 PWA alpha 骨架运行：真实用户能通过邀请注册、创建档案、管理邀请；其他 tab 作为产品占位和演示入口继续存在。
+
 ### 3.1 架构总览
 
 ```
@@ -131,8 +144,8 @@ src/
 │   │   ├── result.ts           ─ Result<T,E> 模式
 │   │   ├── errors.ts           ─ PG 错误 → 应用 code 映射 + i18n 文案
 │   │   ├── auth.ts             ─ signInWithMagicLink, signOut, getSession
-│   │   ├── users.ts            ─ getCurrentUserProfile, getProfileById, ...
-│   │   └── invites.ts          ─ validateInviteToken, redeemInvite, ...
+│   │   ├── users.ts            ─ getCurrentUserProfile, getProfileById, getProfileByHandle, updateMyProfile
+│   │   └── invites.ts          ─ validateInviteToken, redeemInvite, generateInviteToken, listMyInvites
 │   └── responsive.ts           ─ breakpoint 常量
 ├── hooks/
 │   ├── useSession.ts
@@ -153,7 +166,7 @@ src/
 │   └── Shell.tsx               ─ 响应式 / debug frame 切换
 ├── components/
 │   ├── DeviceFrame.tsx         ← IOSFrame 改名；?frame=ios 时才渲染
-│   └── screens/...             ─ 重构：mock → hook
+│   └── screens/(existing)      ─ 保留 fixture 内容，改接 shell/router/lang adapter
 ├── data/
 │   └── mesh-data.ts            ← 降为 dev seed 源
 └── main.tsx                    ─ authStore.init() + Router
@@ -162,7 +175,7 @@ supabase/
 ├── config.toml                 ─ supabase CLI 本地配置
 ├── migrations/
 │   └── 20260524000000_phase0.sql
-└── seed.sql                    ─ MESH_USERS → SQL，灌入本地 dev 库
+└── seed.sql                    ─ 本地 fixture auth users / profiles / invite tokens
 
 public/
 ├── manifest.webmanifest        ─ vite-plugin-pwa 注入
@@ -171,6 +184,37 @@ public/
 .env.local                      ─ VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY
 .env.example                    ─ 提交到仓库
 ```
+
+#### 依赖与 scripts
+
+沿用 npm 和 `package-lock.json`。Phase 0 新增依赖：
+
+| 类别 | 包 |
+|---|---|
+| Supabase | `@supabase/supabase-js` |
+| 路由 | `react-router-dom` |
+| 状态 | `zustand` |
+| PWA | `vite-plugin-pwa` |
+| TypeScript | `typescript`, `@types/react`, `@types/react-dom` |
+| Lint/format | `eslint`, `@typescript-eslint/parser`, `@typescript-eslint/eslint-plugin`, `eslint-plugin-react-hooks`, `prettier` |
+| 测试 | `vitest`, `@testing-library/react`, `@testing-library/jest-dom`, `playwright`, `@playwright/test`, `jsdom` |
+
+`package.json` scripts：
+
+```json
+{
+  "dev": "vite",
+  "build": "tsc --noEmit && vite build",
+  "preview": "vite preview",
+  "typecheck": "tsc --noEmit",
+  "lint": "eslint .",
+  "test": "vitest run",
+  "test:api": "vitest run tests/api",
+  "test:e2e": "playwright test"
+}
+```
+
+`vite.config.js` 改为 `vite.config.ts`。`index.html` 入口改为 `/src/main.tsx`。
 
 ### 3.2 数据 Schema + RLS
 
@@ -252,6 +296,8 @@ begin
 end $$;
 ```
 
+Token 主键碰撞概率极低，但 `generate_invite_token` 仍需在实现里做最多 5 次重试，避免极端碰撞暴露成用户可见的 unknown error。
+
 #### RLS 策略
 
 ```sql
@@ -326,6 +372,7 @@ as $$
 declare
   v_quota smallint;
   v_row public.invite_tokens;
+  v_attempts int := 0;
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
 
@@ -333,9 +380,17 @@ begin
   if v_quota is null then raise exception 'profile_required'; end if;
   if v_quota <= 0 then raise exception 'no_quota_left'; end if;
 
-  insert into invite_tokens (token, inviter_id, inviter_note)
-       values (public.gen_invite_token(), auth.uid(), p_note)
-       returning * into v_row;
+  loop
+    begin
+      insert into invite_tokens (token, inviter_id, inviter_note)
+           values (public.gen_invite_token(), auth.uid(), p_note)
+           returning * into v_row;
+      exit;
+    exception when unique_violation then
+      v_attempts := v_attempts + 1;
+      if v_attempts >= 5 then raise exception 'token_generation_failed'; end if;
+    end;
+  end loop;
 
   update profiles set invite_quota = invite_quota - 1 where id = auth.uid();
   return v_row;
@@ -368,6 +423,17 @@ grant execute on function public.validate_invite_token to anon, authenticated;
 
 #### Bootstrap（第一只鸡）
 
+本地 seed 和 production bootstrap 分开处理，避免把 production-only `service_role` 流程写进自动化 seed。
+
+**本地 seed：**
+
+- `supabase/seed.sql` 创建确定性的本地 auth users，然后插入对应 `profiles` 和若干未兑换 `invite_tokens`。
+- fixture UUID 固定，便于 API/RLS 测试断言。
+- `MESH_USERS` 只迁移成本地开发 profile seed，不代表 production 用户。
+- 如果 Supabase Auth schema 在 CLI 版本变化导致直接 insert `auth.users` 不稳定，退回到 `tests/helpers/seed.ts` 用 service-role client 创建本地测试用户；生产流程不受影响。
+
+**Production bootstrap：**
+
 通过 Supabase Dashboard SQL Editor 用 `service_role` 一次性执行：
 
 ```sql
@@ -381,6 +447,35 @@ insert into invite_tokens (token, inviter_id)
   select public.gen_invite_token(), '<your-uuid>'
   from generate_series(1, 10);
 ```
+
+生产环境后续创建邀请 token 只通过 `generate_invite_token()` RPC，不再手写 insert，除非管理员明确做修复操作。
+
+#### Supabase 环境配置
+
+`.env.example`：
+
+```bash
+VITE_SUPABASE_URL=http://127.0.0.1:54321
+VITE_SUPABASE_ANON_KEY=replace-with-local-anon-key
+```
+
+测试环境额外使用 `.env.test.local` 或 CI secret，不提交：
+
+```bash
+SUPABASE_SERVICE_ROLE_KEY=replace-with-local-service-role-key
+SUPABASE_INBUCKET_URL=http://127.0.0.1:54324
+```
+
+客户端代码只允许读取 `VITE_SUPABASE_URL` 和 `VITE_SUPABASE_ANON_KEY`。`SUPABASE_SERVICE_ROLE_KEY` 只能出现在 tests、seed helper、README 的说明中，不能出现在 `src/`。
+
+Supabase Auth 配置：
+
+| 环境 | Site URL | Redirect URLs |
+|---|---|---|
+| local | `http://localhost:5173` | `http://localhost:5173/auth/callback` |
+| preview/prod | production app URL | `<production-url>/auth/callback` |
+
+如果 Vite dev port 不是 5173，README 要说明同步更新 Supabase Auth redirect allowlist。
 
 ### 3.3 认证 + 邀请流程
 
@@ -424,6 +519,55 @@ insert into invite_tokens (token, inviter_id)
 
 推到对应 Phase：`/u/:handle`、`/p/:postId`、`/path/:fromId/:toId`。
 
+#### Auth route contract
+
+`/invite/:token`:
+
+1. 读取 path token，规范化为 `upper(trim(token))`。
+2. token 不符合 `^[A-Z2-7]{16}$` 时不打 RPC，直接显示 `invalid_token`。
+3. token 格式正确时调用 `validateInviteToken(token)`。
+4. valid 时展示 email 表单和 "Invite valid"。
+5. 提交 email 时调用 `signInWithMagicLink(email, token)`，`emailRedirectTo` 必须是 `${origin}/auth/callback?invite=${token}`。
+
+`/sign-in`:
+
+1. 显示 token + email 表单。
+2. token valid 后才能发送 magic link。
+3. 成功发送后显示 "Check your email" 状态，保留 email 和 token 只在当前 React state 中，不写 localStorage/sessionStorage。
+
+`/auth/callback`:
+
+1. 兼容 Supabase magic link 的 `code` query 和 `access_token` hash 两种回调形态。
+2. 先让 Supabase client 完成 session 建立，再读取 `?invite=`。
+3. 调 `getCurrentUserProfile()`。
+4. 有 profile → 跳 `/feed`。
+5. 无 profile 且有 invite → 跳 `/setup?token=<invite>`。
+6. 无 profile 且无 invite → 跳 `/setup`，让用户手动输入 token。
+7. callback 失败 → 跳 `/sign-in` 并带 inline error。
+
+`/setup`:
+
+1. AuthGate 要求必须已登录；未登录访问 `/setup` 跳 `/sign-in`。
+2. 从 `?token=` 读 token，规范化后预填；无 token 时显示 token 输入框。
+3. 表单字段：token、handle、name、name_zh（可选）。
+4. handle 本地校验使用 `^[a-z0-9_.]{3,30}$`，输入时自动 trim + lowercase。
+5. handle 可用性用 300ms debounce 调 `isHandleAvailable(handle)`；提交时仍以 `redeem_invite` 和 unique constraint 为准。
+6. 提交成功后刷新 current profile state，跳 `/feed`。
+
+已登录用户访问 `/invite/:token`：
+
+- 如果已有 profile：显示 token valid/invalid 后提供 "Generate/share invites from Profile" 的提示和进入 `/me` 的按钮，不创建新 profile。
+- 如果无 profile：跳 `/setup?token=<token>`。
+
+AuthGate 状态来源：
+
+| 状态 | 条件 | 渲染/跳转 |
+|---|---|---|
+| `loading` | authStore 初始化中或 profile hook loading | `Splash` |
+| `no_session` | 无 Supabase session | auth 路由继续；受保护路由跳 `/sign-in` |
+| `session_no_profile` | 有 session，`getCurrentUserProfile()` 返回 null | 非 `/setup` 路由跳 `/setup`，保留当前 URL 的 `invite` query |
+| `ready` | 有 session + profile | 渲染 app shell |
+
 #### 错误文案矩阵（双语）
 
 | RPC 错误 code | EN | ZH |
@@ -435,6 +579,12 @@ insert into invite_tokens (token, inviter_id)
 | `not_authenticated` | Session expired. Sign in again. | 登录已过期，请重新登录 |
 | `unique_violation`（handle） | Handle is taken. Try another. | 该用户名已被占用 |
 | `no_quota_left` | No invites left. | 邀请配额已用完 |
+| `profile_required` | Finish your profile first. | 请先完成档案 |
+| `magic_link_failed` | Could not send email. Try again. | 邮件发送失败，请重试 |
+| `handle_invalid` | Use 3-30 lowercase letters, numbers, dots, or underscores. | 用户名需为 3-30 位小写字母、数字、点或下划线 |
+| `check_violation` | Check the form and try again. | 请检查表单后重试 |
+| `rls_denied` | You do not have access to that. | 你无权访问该内容 |
+| `token_generation_failed` | Could not create an invite. Try again. | 无法创建邀请，请重试 |
 | `network` | Can't reach the server. | 无法连接服务器 |
 | `unknown` | Something went wrong. Try again. | 出错了，请重试 |
 
@@ -443,6 +593,47 @@ insert into invite_tokens (token, inviter_id)
 #### TypeScript 全量迁移
 
 Phase 0 一并把 `.jsx` → `.tsx`，`tsconfig.json` `strict: true`。
+
+Type sources：
+
+- `src/types/database.ts`：Supabase generated types。生成命令写入 README：`supabase gen types typescript --local > src/types/database.ts`。
+- `src/types/domain.ts`：应用层类型，屏蔽数据库列名和 UI fixture 差异。
+
+```typescript
+export type Lang = 'en' | 'zh'
+
+export type Profile = {
+  id: string
+  handle: string
+  name: string
+  nameZh: string | null
+  bio: string | null
+  role: string | null
+  location: string | null
+  avatarUrl: string | null
+  tone: number
+  inviteQuota: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type ProfileUpdate = Pick<
+  Profile,
+  'name' | 'nameZh' | 'bio' | 'role' | 'location' | 'avatarUrl' | 'tone'
+>
+
+export type InviteToken = {
+  token: string
+  inviterId: string
+  inviterNote: string | null
+  redeemedBy: string | null
+  redeemedAt: string | null
+  expiresAt: string
+  createdAt: string
+}
+```
+
+Database → domain mapping 集中在 `lib/api/mappers.ts`，组件不直接消费 snake_case row。
 
 #### Result 模式
 
@@ -453,7 +644,7 @@ export type Err<E> = { ok: false; error: E }
 export type Result<T, E = ApiError> = Ok<T> | Err<E>
 
 export type ApiError = {
-  code: string          // 'invalid_token' | 'unique_violation' | 'network' | ...
+  code: string          // known app error code from lib/api/errors.ts
   message: string       // 原始 debug 消息，不展示给用户
 }
 ```
@@ -486,6 +677,15 @@ export async function updateMyProfile(patch: Partial<ProfileUpdate>): Promise<Re
 export async function isHandleAvailable(handle: string): Promise<Result<boolean>>
 ```
 
+`mapPgError()` 必须覆盖：
+
+- RPC message：`invalid_token`, `token_already_used`, `token_expired`, `profile_already_exists`, `no_quota_left`, `profile_required`, `not_authenticated`, `token_generation_failed`
+- Postgres `23505` → `unique_violation`
+- Postgres `23514` → `check_violation`
+- Postgres `42501` / PostgREST RLS denied → `rls_denied`
+- Supabase auth email failures → `magic_link_failed`
+- fetch/Supabase network failure → `network`
+
 #### Hook 约定
 
 ```typescript
@@ -508,7 +708,104 @@ return <ScreenContent profile={data!} />
 
 Phase 0 直接 fetch + `useEffect`，不引入 TanStack Query。代价：列表页同 id 重复请求。Phase 3 视实际情况引入。
 
-### 3.5 响应式 + PWA
+#### State stores
+
+`authStore.ts`：
+
+- `session: Session | null`
+- `loading: boolean`
+- `init(): Promise<void>`：应用启动时调用一次，读取 Supabase session 并订阅 `onAuthStateChange`
+- `signOut(): Promise<Result<void>>`
+
+`uiStore.ts` 使用 `zustand/middleware` 的 `persist`，只持久化：
+
+- `lang: 'en' | 'zh'`
+- `defaultLayout: 'curve' | 'radial' | 'orbital' | 'stair'`
+
+不持久化 toast、modal、auth session。auth session 只由 Supabase 管。
+
+#### Legacy mock navigation adapter
+
+Phase 0 接入 react-router 后，当前 screen-id 导航先通过 adapter 兼容：
+
+| legacy screen | Phase 0 行为 |
+|---|---|
+| `feed` | `navigate('/feed')` |
+| `search` | `navigate('/search')` |
+| `network` | `navigate('/network')`，`target` 保存在 tab-local state |
+| `notifs` | `navigate('/notifs')` |
+| `dms` | `navigate('/dms')` |
+| `myprofile` | `navigate('/me')` |
+| `profile`, `postDetail`, `compose`, `dmThread` | 保留在 app shell 内的 in-memory legacy stack，不 deep-link，不参与 AuthGate |
+
+这样可以避免 Phase 0 同时设计 `/u/:handle`、`/p/:postId`、DM thread 的真实 URL。Phase 1–3 再逐步把 legacy screen 提升为真实 route。
+
+### 3.5 Phase 0 屏幕契约
+
+#### `/sign-in`
+
+用途：访客输入邀请 token 和邮箱，发送 magic link。
+
+状态：
+
+- `empty`：token/email 空，提交 disabled。
+- `validating_token`：token 格式正确后调用 `validateInviteToken`。
+- `token_valid`：显示 "Invite valid"，email 可提交。
+- `token_invalid`：inline error，email 提交 disabled。
+- `sending_email`：提交按钮 disabled + spinner。
+- `email_sent`：显示 check email 状态和当前邮箱。
+
+控件：
+
+- token input：16 位，自动 uppercase，允许粘贴带空格的 token，提交前 trim。
+- email input：浏览器原生 email validation。
+- language toggle：EN/中文，生产可见。
+
+#### `/setup`
+
+用途：已登录但无 profile 的用户兑换邀请并创建 profile。
+
+字段：
+
+- token：从 query 预填；可编辑；提交前再次 validate/redeem。
+- handle：3–30 位小写字母、数字、点、下划线；输入自动 lowercase；300ms debounce 可用性检查。
+- name：必填，1–80 字符。
+- name_zh：可选，≤80 字符。
+
+提交规则：
+
+- token invalid、handle invalid、handle checking、name empty 时提交 disabled。
+- 提交期间 disabled + spinner，防 double submit。
+- 成功后跳 `/feed`。
+- 失败优先展示 inline 表单错误；未知错误 toast。
+
+#### `/me`
+
+用途：当前用户 profile + invite 管理。
+
+必须显示：
+
+- 当前 profile：name、handle、name_zh、bio、role、location、avatar fallback、joined date。
+- invite quota。
+- "Generate invite" 按钮。
+- 未兑换 invite list：token、复制 `/invite/<token>` 链接、expires_at、note。
+- redeemed invite list 可折叠展示。
+- EN/中文切换。
+- Sign out。
+- 访问次数超过 3 次后显示低调 "Install Mesh" 按钮；不主动弹 install prompt。
+
+Phase 0 `/me` 支持编辑 profile 的基本字段（name、name_zh、bio、role、location、tone），头像上传推到 Phase 4。
+
+#### Mock tabs
+
+Feed/Network/Search/Notifications/DMs 保持现有视觉和 fixture 内容，但需要：
+
+- 使用 responsive shell，不再依赖固定 iPhone frame。
+- 底部 tab 走 react-router 顶层路由。
+- 读取 `uiStore.lang`，不再从 `App.jsx` props 链传 lang。
+- 当前用户头像/名称在能低成本替换处使用 current profile；帖子、路径、通知、DM 内容仍是 fixture。
+
+### 3.6 响应式 + PWA
 
 #### 容器布局
 
@@ -562,6 +859,7 @@ return isFrameMode ? <IOSFrameShell>{children}</IOSFrameShell>
 ```typescript
 VitePWA({
   registerType: 'autoUpdate',
+  includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
   manifest: {
     name: 'Mesh', short_name: 'Mesh',
     description: 'See your path to anyone.',
@@ -591,7 +889,23 @@ VitePWA({
 - **不主动弹 install prompt**：访问超过 3 次后在 `/me` 加一个低调 "Install Mesh" 按钮
 - **图标**：实施时生成占位（黑底白字 "M"），上线前替换为正式图标
 
-### 3.6 错误处理 + 测试
+PWA asset 清单：
+
+- `public/icons/icon-192.png`
+- `public/icons/icon-512.png`
+- `public/icons/icon-maskable-512.png`：内容需留 20% 安全边距。
+- `public/apple-touch-icon.png`：180×180。
+- `public/favicon.ico`
+
+`index.html` 必须补：
+
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#0a0a0a" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+```
+
+### 3.7 错误处理 + 测试
 
 #### 错误分层
 
@@ -628,6 +942,32 @@ VitePWA({
 2. **`lib/api/*` 集成测试（Vitest）** — 直接打本地 Supabase，覆盖 RPC + Result 映射
 3. **RLS 策略测试** — 越权访问被拦
 
+测试目录：
+
+```
+tests/
+├── api/
+│   ├── invites.test.ts
+│   ├── users.test.ts
+│   └── rls.test.ts
+├── e2e/
+│   └── invite-flow.spec.ts
+└── helpers/
+    ├── supabaseAdmin.ts       ─ service-role client，仅测试使用
+    ├── seed.ts                ─ resetDb, seedFounder, createAuthedUser
+    └── mailbox.ts             ─ 从本地 Inbucket 读取 magic link
+```
+
+API 集成测试最少覆盖：
+
+- `validateInviteToken`: valid / invalid / expired / used
+- `redeemInvite`: happy path / expired / used / caller already has profile / handle conflict / invalid handle
+- `generateInviteToken`: decrements quota / quota zero / requires profile
+- `updateMyProfile`: own update succeeds / invalid patch fails
+- RLS：用户 A 不能 update 用户 B profile；用户 A 不能 select 用户 B invites；anon 不能 select profiles；anon 只能 execute `validate_invite_token`
+
+E2E 使用本地 Supabase Inbucket 捕获邮件。默认本地 Inbucket 地址写在测试 helper 中，允许用 env 覆盖。测试 helper 只在 Node 测试进程里读取 service-role key，客户端代码禁止 import。
+
 #### 不测
 
 - 单个 UI 组件渲染快照（Phase 0 UI 还在改）
@@ -639,7 +979,9 @@ VitePWA({
 
 沿用当前仓库的 `package-lock.json`，使用 npm scripts。GitHub Actions 一个 workflow：`npm ci → npm run typecheck → npm run lint → supabase start → npm run test:api → npm run test:e2e → npm run build`。无 pre-commit hook。
 
-### 3.7 验收标准
+CI 需要缓存 npm 和 Playwright browsers。`supabase start` 依赖 Docker；如果 GitHub-hosted runner 启动时间过长，可以把 E2E 留在本地验收，CI 至少保留 typecheck/lint/api tests/build。
+
+### 3.8 验收标准
 
 #### Demoable 行为（17 条）
 
@@ -689,19 +1031,25 @@ VitePWA({
 
 - [ ] Supabase 项目（本地 + production 两环境）
 - [ ] `supabase/migrations/0001_phase0.sql` 完成，本地 `supabase db reset` 通过
-- [ ] `supabase/seed.sql` 把 `MESH_USERS` 转 SQL
+- [ ] `supabase/seed.sql` 或 `tests/helpers/seed.ts` 创建本地 auth users + fixture profiles + invite tokens
 - [ ] Founder bootstrap SQL 在 README 中文档化
+- [ ] `.env.example`、Supabase Auth redirect allowlist、本地端口约定文档化
+- [ ] Phase 0 新依赖安装完成，`package-lock.json` 更新
 - [ ] `.jsx → .tsx` 全量迁移，`tsconfig.json` `strict: true`
+- [ ] `src/types/database.ts` 生成，`src/types/domain.ts` 和 `lib/api/mappers.ts` 完成
 - [ ] `lib/supabase.ts`、`lib/api/*`、`lib/api/errors.ts`
 - [ ] `hooks/*` 全部
 - [ ] `state/authStore.ts`、`state/uiStore.ts`
 - [ ] `app/AuthGate.tsx`、`SignInScreen.tsx`、`InviteRedeemScreen.tsx`、`RootBoundary.tsx`、`FatalErrorScreen.tsx`、`Shell.tsx`
-- [ ] react-router v6 接入，路由表 8 条全工作
+- [ ] react-router v6 接入，auth routes + 6 个 tab routes 全工作
+- [ ] legacy mock nav adapter 保持 profile/post/compose/dmThread 原型流可点击
 - [ ] `IOSFrame` → `DeviceFrame`，`?frame=ios` 切换正常
 - [ ] 3 个屏幕（`/sign-in`、`/setup`、`/me`）迁移完成；其余 5 个 tab 维持 mock 但能正常渲染
-- [ ] PWA manifest + 占位 icons + service worker
+- [ ] PWA manifest + 占位 icons + `apple-touch-icon.png` + service worker
 - [ ] 双语：`MESH_I18N` 覆盖 Phase 0 新增文案
 - [ ] `package.json` scripts 覆盖 `typecheck`、`lint`、`test:api`、`test:e2e`
+- [ ] 测试 helpers 覆盖 local Supabase reset、seed、Inbucket magic link
+- [ ] `rg "SERVICE_ROLE|service_role|SUPABASE_SERVICE_ROLE" src` 无结果
 - [ ] 测试 + CI 绿
 - [ ] README + `.env.example`
 - [ ] `.gitignore` 增加 `.env.local`、`supabase/.branches/`、`supabase/.temp/`
