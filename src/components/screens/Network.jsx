@@ -24,6 +24,7 @@ export default function ScreenNetwork({ lang, nav, params, defaultLayout = 'curv
   const targetUser = getUser(target)
   const selectedUser = selectedNode ? getUser(selectedNode) : null
   const selectedIdx = selectedNode ? preset.pathIds.indexOf(selectedNode) : -1
+  const searchTime = React.useMemo(() => (Math.random() * 0.5 + 0.2).toFixed(2), [target])
 
   return (
     <div style={{ background: PROTO.bg, height: '100%', color: PROTO.ink, fontFamily: PROTO.font, position: 'relative', overflow: 'hidden' }}>
@@ -40,16 +41,16 @@ export default function ScreenNetwork({ lang, nav, params, defaultLayout = 'curv
               {lang === 'zh' ? `你 → ${targetUser.zh}` : `You → ${targetUser.name}`}
             </div>
           </div>
-          <div onClick={() => nav.push('search')} style={{ width: 36, height: 36, borderRadius: 10, border: `0.5px solid ${PROTO.hairStrong}`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: PROTO.muted, cursor: 'pointer' }}>
+          <button type="button" className="mesh-button-reset" onClick={() => nav.push('search')} aria-label={lang === 'zh' ? '搜索' : 'Search'} style={{ width: 36, height: 36, borderRadius: 10, border: `0.5px solid ${PROTO.hairStrong}`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: PROTO.muted, cursor: 'pointer' }}>
             <IcSearch size={16}/>
-          </div>
+          </button>
         </div>
         <div style={{ display: 'flex', gap: 6, marginBottom: 8, overflow: 'auto', paddingBottom: 2 }}>
           {TARGET_OPTIONS.map(opt => {
             const u = getUser(opt.id)
             const active = target === opt.id
             return (
-              <div key={opt.id} onClick={() => { setTarget(opt.id); setSelectedNode(null) }} style={{
+              <button type="button" className="mesh-button-reset" key={opt.id} onClick={() => { setTarget(opt.id); setSelectedNode(null) }} aria-pressed={active} style={{
                 display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px',
                 background: active ? PROTO.ink : PROTO.chip, color: active ? '#fff' : PROTO.ink,
                 border: `0.5px solid ${active ? PROTO.ink : PROTO.chipBorder}`, borderRadius: 16,
@@ -57,13 +58,13 @@ export default function ScreenNetwork({ lang, nav, params, defaultLayout = 'curv
               }}>
                 <span>{lang === 'zh' ? u.zh : u.name.split(' ')[0]}</span>
                 <span style={{ fontFamily: PROTO.mono, fontSize: 10, opacity: 0.7 }}>{opt.hops}°</span>
-              </div>
+              </button>
             )
           })}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: PROTO.mono, fontSize: 10, letterSpacing: '0.08em' }}>
           <span style={{ background: PROTO.ink, color: '#fff', padding: '3px 7px', borderRadius: 4, textTransform: 'uppercase', fontWeight: 600 }}>{preset.pathIds.length - 1} {t.hops}</span>
-          <span style={{ color: PROTO.muted, textTransform: 'uppercase' }}>{t.pathFound} · {(Math.random() * 0.5 + 0.2).toFixed(2)}s</span>
+          <span style={{ color: PROTO.muted, textTransform: 'uppercase' }}>{t.pathFound} · {searchTime}s</span>
         </div>
       </div>
 
@@ -85,7 +86,7 @@ export default function ScreenNetwork({ lang, nav, params, defaultLayout = 'curv
         zIndex: 20, boxShadow: '0 4px 12px rgba(0,0,0,0.04)',
       }}>
         {Object.keys(LAYOUT_LABELS.en).map((l, i, arr) => (
-          <div key={l} onClick={() => setLayout(l)} style={{
+          <button type="button" className="mesh-button-reset" key={l} onClick={() => setLayout(l)} aria-pressed={layout === l} style={{
             flex: 1, padding: '8px 0', textAlign: 'center',
             background: layout === l ? PROTO.ink : 'transparent', color: layout === l ? '#fff' : PROTO.ink,
             borderRight: i < arr.length - 1 ? `0.5px solid ${PROTO.hair}` : 'none',
@@ -93,7 +94,7 @@ export default function ScreenNetwork({ lang, nav, params, defaultLayout = 'curv
             fontWeight: layout === l ? 600 : 400, cursor: 'pointer',
           }}>
             {LAYOUT_LABELS[lang][l]}
-          </div>
+          </button>
         ))}
       </div>
 
@@ -113,7 +114,7 @@ export default function ScreenNetwork({ lang, nav, params, defaultLayout = 'curv
               </div>
               <div style={{ color: PROTO.muted, fontSize: 12 }}>@{selectedUser.handle} · {selectedUser.role}</div>
             </div>
-            <div onClick={() => setSelectedNode(null)} style={{ color: PROTO.muted, fontSize: 18, cursor: 'pointer', padding: 4 }}>×</div>
+            <button type="button" className="mesh-button-reset" onClick={() => setSelectedNode(null)} aria-label={lang === 'zh' ? '关闭' : 'Close'} style={{ color: PROTO.muted, fontSize: 18, cursor: 'pointer', padding: 4 }}>×</button>
           </div>
           {selectedIdx > 0 && selectedIdx < preset.pathIds.length - 1 && (
             <>
@@ -131,20 +132,19 @@ export default function ScreenNetwork({ lang, nav, params, defaultLayout = 'curv
             </>
           )}
           <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-            <div onClick={() => nav.push('profile', { userId: selectedNode })} style={{ flex: 1, height: 36, borderRadius: 10, border: `0.5px solid ${PROTO.hairStrong}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 500, fontSize: 13, cursor: 'pointer' }}>
+            <button type="button" className="mesh-button-reset" onClick={() => nav.push('profile', { userId: selectedNode })} style={{ flex: 1, height: 36, borderRadius: 10, border: `0.5px solid ${PROTO.hairStrong}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 500, fontSize: 13, cursor: 'pointer' }}>
               {lang === 'zh' ? '查看资料' : 'View profile'}
-            </div>
+            </button>
             {selectedIdx > 0 && selectedIdx < preset.pathIds.length - 1 && (
-              <div onClick={() => nav.push('dmThread', { user: selectedNode, broker: true })} style={{ flex: 1, background: PROTO.ink, color: '#fff', height: 36, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>
+              <button type="button" className="mesh-button-reset" onClick={() => nav.push('dmThread', { user: selectedNode, broker: true })} style={{ flex: 1, background: PROTO.ink, color: '#fff', height: 36, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>
                 {t.requestIntro} <IcArrowR size={12} weight={2}/>
-              </div>
+              </button>
             )}
           </div>
         </div>
       )}
 
       <PTabBar active="network" lang={lang} nav={nav}/>
-      <style>{`@keyframes sheetSlide { from { transform: translateY(20px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }`}</style>
     </div>
   )
 }

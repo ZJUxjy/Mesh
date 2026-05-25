@@ -3,6 +3,13 @@ import { MESH_USERS, MESH_NOTIFS, MESH_PATH, MESH_TONES_SPEC, MESH_I18N, PROTO, 
 import { IcGraph, IcUser, IcReply, IcRepost, IcHeart, IcSettings, IcArrowR } from '../Icons'
 import { PAvatar, PTabBar } from '../Shared'
 
+function activateOnKey(event, action) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    action()
+  }
+}
+
 export default function ScreenNotifs({ lang, nav }) {
   const t = MESH_I18N[lang]
   const kindIcon = {
@@ -30,12 +37,12 @@ export default function ScreenNotifs({ lang, nav }) {
         </div>
       </div>
 
-      {MESH_NOTIFS.map((n, i) => {
+      {MESH_NOTIFS.map((n) => {
         const u = getUser(n.user)
         const txt = lang === 'zh' ? n.zh : n.en
         return n.highlight ? (
-          <div key={i} onClick={() => nav.push('network', { target: 'trump' })}
-            style={{ margin: '8px 16px', borderRadius: 16, overflow: 'hidden', cursor: 'pointer', border: `0.5px solid ${PROTO.hairStrong}`, boxShadow: '0 4px 16px rgba(0,0,0,0.06)' }}>
+          <div role="button" tabIndex={0} key={`${n.kind}-${n.user}-${n.t}`} onClick={() => nav.push('network', { target: 'trump' })} onKeyDown={(event) => activateOnKey(event, () => nav.push('network', { target: 'trump' }))}
+            style={{ width: 'calc(100% - 32px)', margin: '8px 16px', borderRadius: 16, overflow: 'hidden', cursor: 'pointer', border: `0.5px solid ${PROTO.hairStrong}`, boxShadow: '0 4px 16px rgba(0,0,0,0.06)', textAlign: 'left' }}>
             <div style={{ background: PROTO.ink, color: '#fff', padding: '14px 16px 12px', position: 'relative', overflow: 'hidden' }}>
               <div style={{ position: 'absolute', right: -4, top: 6, opacity: 0.18, pointerEvents: 'none' }}>
                 <svg width="140" height="70" viewBox="0 0 140 70">
@@ -89,7 +96,7 @@ export default function ScreenNotifs({ lang, nav }) {
             </div>
           </div>
         ) : (
-          <div key={i} onClick={() => nav.push('profile', { userId: n.user })} style={{ display: 'flex', gap: 12, padding: '14px 20px', borderBottom: `0.5px solid ${PROTO.hair}`, background: 'transparent', cursor: 'pointer' }}>
+          <div role="button" tabIndex={0} key={`${n.kind}-${n.user}-${n.t}`} onClick={() => nav.push('profile', { userId: n.user })} onKeyDown={(event) => activateOnKey(event, () => nav.push('profile', { userId: n.user }))} style={{ width: '100%', display: 'flex', gap: 12, padding: '14px 20px', borderBottom: `0.5px solid ${PROTO.hair}`, background: 'transparent', cursor: 'pointer', textAlign: 'left' }}>
             <div style={{ width: 24, paddingTop: 4, color: PROTO.muted }}>{kindIcon[n.kind]}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>

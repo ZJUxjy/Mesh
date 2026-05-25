@@ -107,7 +107,10 @@ export default function InteractiveNetwork({
 }) {
   const preset = PRESET_TARGETS[target] || PRESET_TARGETS.trump
   const ids = preset.pathIds
-  const targetPts = computeLayout(layout, ids, width, height)
+  const targetPts = React.useMemo(
+    () => computeLayout(layout, ids, width, height),
+    [layout, target, width, height]
+  )
   const pts = useAnimatedPoints(targetPts, 700)
   const draw = useDrawProgress(`${target}-${layout}`, 1500)
 
@@ -173,7 +176,7 @@ export default function InteractiveNetwork({
             const label = lang === 'zh' ? edge.zh : edge.en
             const offY = layout === 'stair' ? -10 : (i % 2 === 0 ? -14 : 18)
             return (
-              <text key={i} x={mx} y={my + offY} textAnchor="middle"
+              <text key={`${p.id}-${n.id}`} x={mx} y={my + offY} textAnchor="middle"
                 fontSize="9" letterSpacing="0.6" fill={T.muted}
                 fontFamily={T.mono} style={{ textTransform: 'uppercase', opacity: (segP - 0.5) * 2 }}>
                 {label}

@@ -3,6 +3,13 @@ import { MESH_DMS, MESH_I18N, PROTO, getUser } from '../../data/mesh-data'
 import { IcGraph, IcSearch, IcPlus } from '../Icons'
 import { PAvatar, PTabBar } from '../Shared'
 
+function activateOnKey(event, action) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    action()
+  }
+}
+
 export default function ScreenDMs({ lang, nav }) {
   const t = MESH_I18N[lang]
   return (
@@ -11,13 +18,13 @@ export default function ScreenDMs({ lang, nav }) {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em' }}>{t.dm}</div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <div style={{ width: 32, height: 32, borderRadius: 8, border: `0.5px solid ${PROTO.hairStrong}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IcSearch size={16}/></div>
-            <div style={{ width: 32, height: 32, borderRadius: 8, background: PROTO.ink, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><IcPlus size={16} weight={2}/></div>
+            <div aria-hidden="true" style={{ width: 32, height: 32, borderRadius: 8, border: `0.5px solid ${PROTO.hairStrong}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IcSearch size={16}/></div>
+            <div aria-hidden="true" style={{ width: 32, height: 32, borderRadius: 8, background: PROTO.ink, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IcPlus size={16} weight={2}/></div>
           </div>
         </div>
       </div>
 
-      <div onClick={() => nav.push('dmThread', { user: 'hong', broker: true, target: 'marcus' })} style={{ margin: 16, border: `0.5px solid ${PROTO.hairStrong}`, borderRadius: 12, padding: 14, background: PROTO.highlight, cursor: 'pointer' }}>
+      <div role="button" tabIndex={0} onClick={() => nav.push('dmThread', { user: 'hong', broker: true, target: 'marcus' })} onKeyDown={(event) => activateOnKey(event, () => nav.push('dmThread', { user: 'hong', broker: true, target: 'marcus' }))} style={{ width: 'calc(100% - 32px)', margin: 16, border: `0.5px solid ${PROTO.hairStrong}`, borderRadius: 12, padding: 14, background: PROTO.highlight, cursor: 'pointer', textAlign: 'left' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
           <IcGraph size={14}/>
           <div style={{ fontFamily: PROTO.mono, fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 600 }}>{t.introNote}</div>
@@ -27,10 +34,10 @@ export default function ScreenDMs({ lang, nav }) {
         </div>
       </div>
 
-      {MESH_DMS.map((dm, i) => {
+      {MESH_DMS.map((dm) => {
         const u = getUser(dm.user)
         return (
-          <div key={i} onClick={() => nav.push('dmThread', { user: dm.user })} style={{ display: 'flex', gap: 12, padding: '14px 20px', alignItems: 'center', background: dm.active ? '#fafafa' : 'transparent', borderBottom: `0.5px solid ${PROTO.hair}`, cursor: 'pointer' }}>
+          <div role="button" tabIndex={0} key={dm.user} onClick={() => nav.push('dmThread', { user: dm.user })} onKeyDown={(event) => activateOnKey(event, () => nav.push('dmThread', { user: dm.user }))} style={{ width: '100%', display: 'flex', gap: 12, padding: '14px 20px', alignItems: 'center', background: dm.active ? '#fafafa' : 'transparent', borderBottom: `0.5px solid ${PROTO.hair}`, cursor: 'pointer', textAlign: 'left' }}>
             <PAvatar user={u} size={48}/>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}>

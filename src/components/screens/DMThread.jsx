@@ -3,6 +3,13 @@ import { MESH_I18N, PROTO, getUser } from '../../data/mesh-data'
 import { IcGraph, IcArrowL, IcArrowR, IcMore } from '../Icons'
 import { PAvatar } from '../Shared'
 
+function activateOnKey(event, action) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    action()
+  }
+}
+
 export default function ScreenDMThread({ lang, nav, params, onToast }) {
   const t = MESH_I18N[lang]
   const otherId = params?.user || 'hong'
@@ -12,24 +19,30 @@ export default function ScreenDMThread({ lang, nav, params, onToast }) {
   const [msgs, setMsgs] = React.useState(() => {
     if (broker && target) {
       return [
-        { from: 'them', text: lang === 'zh' ? '嗨，最近怎么样？' : 'Hey, how have you been?', t: '9:14' },
-        { from: 'me',   text: lang === 'zh' ? `挺好。突然想到一件事 — 你和 ${target.zh} 还熟吗？` : `Good! Hey — random ask: are you still close with ${target.name}?`, t: '9:22' },
-        { from: 'them', text: lang === 'zh' ? '嗯还行。怎么了？' : 'Reasonably, yeah. What\'s up?', t: '9:24' },
+        { id: 'broker-1', from: 'them', text: lang === 'zh' ? '嗨，最近怎么样？' : 'Hey, how have you been?', t: '9:14' },
+        { id: 'broker-2', from: 'me',   text: lang === 'zh' ? `挺好。突然想到一件事 — 你和 ${target.zh} 还熟吗？` : `Good! Hey — random ask: are you still close with ${target.name}?`, t: '9:22' },
+        { id: 'broker-3', from: 'them', text: lang === 'zh' ? '嗯还行。怎么了？' : 'Reasonably, yeah. What\'s up?', t: '9:24' },
       ]
     }
     return [
-      { from: 'them', text: lang === 'zh' ? '看到你在 Mesh 上的动态了，恭喜！' : 'Saw your Mesh post, congrats!', t: '9:20' },
-      { from: 'me',   text: lang === 'zh' ? '谢谢！这工具真的挺神奇。' : 'Thanks! Tool is wild.', t: '9:22' },
+      { id: 'default-1', from: 'them', text: lang === 'zh' ? '看到你在 Mesh 上的动态了，恭喜！' : 'Saw your Mesh post, congrats!', t: '9:20' },
+      { id: 'default-2', from: 'me',   text: lang === 'zh' ? '谢谢！这工具真的挺神奇。' : 'Thanks! Tool is wild.', t: '9:22' },
     ]
   })
   const [input, setInput] = React.useState('')
+  const replyTimer = React.useRef()
+
+  React.useEffect(() => {
+    return () => clearTimeout(replyTimer.current)
+  }, [])
 
   const send = () => {
     if (!input.trim()) return
-    setMsgs(m => [...m, { from: 'me', text: input, t: '9:31' }])
+    setMsgs(m => [...m, { id: `me-${m.length}-${Date.now()}`, from: 'me', text: input, t: '9:31' }])
     setInput('')
-    setTimeout(() => {
-      setMsgs(m => [...m, { from: 'them', text: lang === 'zh' ? '我帮你看看。给我两小时。' : 'Let me see what I can do. Give me a couple hours.', t: '9:32' }])
+    clearTimeout(replyTimer.current)
+    replyTimer.current = setTimeout(() => {
+      setMsgs(m => [...m, { id: `them-${m.length}-${Date.now()}`, from: 'them', text: lang === 'zh' ? '我帮你看看。给我两小时。' : 'Let me see what I can do. Give me a couple hours.', t: '9:32' }])
       onToast?.(lang === 'zh' ? '✓ 已发送引荐请求' : '✓ Intro request sent')
     }, 900)
   }
@@ -37,9 +50,9 @@ export default function ScreenDMThread({ lang, nav, params, onToast }) {
   return (
     <div style={{ background: PROTO.bg, height: '100%', color: PROTO.ink, fontFamily: PROTO.font, position: 'relative', display: 'flex', flexDirection: 'column' }}>
       <div style={{ paddingTop: 54, paddingBottom: 10, paddingInline: 16, background: 'rgba(255,255,255,0.96)', backdropFilter: 'blur(20px)', borderBottom: `0.5px solid ${PROTO.hair}`, display: 'flex', alignItems: 'center', gap: 12, zIndex: 4 }}>
-        <div onClick={nav.back} style={{ cursor: 'pointer' }}><IcArrowL size={20}/></div>
-        <PAvatar user={other} size={36} onClick={() => nav.push('profile', { userId: otherId })}/>
-        <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => nav.push('profile', { userId: otherId })}>
+        <button type="button" className="mesh-button-reset" onClick={nav.back} aria-label={lang === 'zh' ? '返回' : 'Go back'} style={{ cursor: 'pointer', padding: 4 }}><IcArrowL size={20}/></button>
+        <PAvatar user={other} size={36} onClick={() => nav.push('profile', { userId: otherId })} ariaLabel={lang === 'zh' ? `打开${other.zh}主页` : `Open ${other.name} profile`}/>
+        <div role="button" tabIndex={0} style={{ flex: 1, minWidth: 0, cursor: 'pointer', textAlign: 'left' }} onClick={() => nav.push('profile', { userId: otherId })} onKeyDown={(event) => activateOnKey(event, () => nav.push('profile', { userId: otherId }))}>
           <div style={{ fontWeight: 600, fontSize: 15 }}>{lang === 'zh' ? other.zh : other.name}</div>
           <div style={{ color: PROTO.muted, fontSize: 11, fontFamily: PROTO.mono }}>@{other.handle}</div>
         </div>
@@ -57,8 +70,8 @@ export default function ScreenDMThread({ lang, nav, params, onToast }) {
       )}
 
       <div style={{ flex: 1, overflow: 'auto', padding: '16px 16px 8px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {msgs.map((m, i) => (
-          <div key={i} style={{ display: 'flex', justifyContent: m.from === 'me' ? 'flex-end' : 'flex-start' }}>
+        {msgs.map((m) => (
+          <div key={m.id} style={{ display: 'flex', justifyContent: m.from === 'me' ? 'flex-end' : 'flex-start' }}>
             <div style={{
               maxWidth: '76%',
               background: m.from === 'me' ? PROTO.ink : '#f0f0f0',
@@ -79,10 +92,10 @@ export default function ScreenDMThread({ lang, nav, params, onToast }) {
           {[
             lang === 'zh' ? `我在做 Mesh 这个产品，想和 ${target.zh} 聊 10 分钟，方便引荐吗？` : `Working on Mesh — would love 10 mins with ${target.name.split(' ')[0]}. Worth an intro?`,
             lang === 'zh' ? `想咨询 ${target.zh} 关于 X 的看法。` : `Wanted to pick ${target.name.split(' ')[0]}'s brain on X.`,
-          ].map((s, i) => (
-            <div key={i} onClick={() => setInput(s)} style={{ padding: '8px 12px', background: '#fff', border: `0.5px solid ${PROTO.hairStrong}`, borderRadius: 14, fontSize: 13, color: PROTO.ink, cursor: 'pointer' }}>
+          ].map((s) => (
+            <button type="button" className="mesh-button-reset" key={s} onClick={() => setInput(s)} style={{ padding: '8px 12px', background: '#fff', border: `0.5px solid ${PROTO.hairStrong}`, borderRadius: 14, fontSize: 13, color: PROTO.ink, cursor: 'pointer', textAlign: 'left' }}>
               {s}
-            </div>
+            </button>
           ))}
         </div>
       )}
@@ -96,9 +109,9 @@ export default function ScreenDMThread({ lang, nav, params, onToast }) {
             placeholder={t.typeMsg}
             style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', fontSize: 14, fontFamily: PROTO.font, color: PROTO.ink }}/>
         </div>
-        <div onClick={send} style={{ width: 38, height: 38, borderRadius: 19, background: input.trim() ? PROTO.ink : '#e0e0e0', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: input.trim() ? 'pointer' : 'default', transition: 'background .15s' }}>
+        <button type="button" className="mesh-button-reset" onClick={send} disabled={!input.trim()} aria-label={lang === 'zh' ? '发送' : 'Send'} style={{ width: 38, height: 38, borderRadius: 19, background: input.trim() ? PROTO.ink : '#e0e0e0', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: input.trim() ? 'pointer' : 'default', transition: 'background .15s' }}>
           <IcArrowR size={16} weight={2}/>
-        </div>
+        </button>
       </div>
     </div>
   )

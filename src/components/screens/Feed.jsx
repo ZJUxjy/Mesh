@@ -3,15 +3,22 @@ import { MESH_USERS, MESH_POSTS, MESH_I18N, PROTO, getUser } from '../../data/me
 import { IcGraph, IcArrowR, IcMore, IcReply, IcRepost, IcHeart, IcViews, IcShare, IcSparkle } from '../Icons'
 import { PAvatar, PMark, PTabBar, PFab } from '../Shared'
 
+function activateOnKey(event, action) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    action()
+  }
+}
+
 export function PPost({ post, lang, nav }) {
   const u = getUser(post.user)
   const body = lang === 'zh' ? post.zh : post.en
   return (
-    <div onClick={() => nav.push('postDetail', { postId: post.id })} style={{ display: 'flex', gap: 12, padding: '14px 20px', borderBottom: `0.5px solid ${PROTO.hair}`, cursor: 'pointer' }}>
-      <div onClick={(e) => { e.stopPropagation(); nav.push('profile', { userId: post.user }) }}>
-        <PAvatar user={u} size={40}/>
+    <div style={{ display: 'flex', gap: 12, padding: '14px 20px', borderBottom: `0.5px solid ${PROTO.hair}` }}>
+      <div style={{ alignSelf: 'flex-start' }}>
+        <PAvatar user={u} size={40} onClick={() => nav.push('profile', { userId: post.user })} ariaLabel={lang === 'zh' ? `打开${u.zh}主页` : `Open ${u.name} profile`}/>
       </div>
-      <div style={{ flex: 1, minWidth: 0, fontFamily: PROTO.font }}>
+      <div role="button" tabIndex={0} onClick={() => nav.push('postDetail', { postId: post.id })} onKeyDown={(event) => activateOnKey(event, () => nav.push('postDetail', { postId: post.id }))} style={{ flex: 1, minWidth: 0, fontFamily: PROTO.font, textAlign: 'left', cursor: 'pointer' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, marginBottom: 2, minWidth: 0 }}>
           <span style={{ fontWeight: 600, fontSize: 14, color: PROTO.ink, whiteSpace: 'nowrap', flexShrink: 0 }}>{lang === 'zh' ? u.zh : u.name}</span>
           <span style={{ color: PROTO.faint, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>@{u.handle}</span>
@@ -32,13 +39,14 @@ export function PPost({ post, lang, nav }) {
   )
 }
 
+
 export default function ScreenFeed({ lang, nav }) {
   const t = MESH_I18N[lang]
   return (
     <div style={{ background: PROTO.bg, height: '100%', overflow: 'auto', color: PROTO.ink, fontFamily: PROTO.font, position: 'relative' }}>
       <div style={{ position: 'sticky', top: 0, zIndex: 4, background: 'rgba(255,255,255,0.94)', backdropFilter: 'blur(20px)', borderBottom: `0.5px solid ${PROTO.hair}`, paddingTop: 54 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 20px 0' }}>
-          <PAvatar user={MESH_USERS.me} size={32} onClick={() => nav.push('profile', { userId: 'me' })}/>
+          <PAvatar user={MESH_USERS.me} size={32} onClick={() => nav.push('profile', { userId: 'me' })} ariaLabel={lang === 'zh' ? '打开我的主页' : 'Open my profile'}/>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: PROTO.ink }}>
             <PMark size={18}/>
             <span style={{ fontWeight: 600, fontSize: 17, letterSpacing: '-0.02em' }}>Mesh</span>
@@ -49,7 +57,7 @@ export default function ScreenFeed({ lang, nav }) {
         </div>
         <div style={{ display: 'flex', marginTop: 16, fontFamily: PROTO.mono, fontSize: 11, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
           {[t.foryou, t.following2, t.graph].map((tab, i) => (
-            <div key={i} style={{
+            <div key={tab} style={{
               flex: 1, textAlign: 'center', paddingBottom: 10, position: 'relative',
               color: i === 0 ? PROTO.ink : PROTO.faint, fontWeight: i === 0 ? 600 : 400,
             }}>
@@ -60,8 +68,8 @@ export default function ScreenFeed({ lang, nav }) {
         </div>
       </div>
 
-      <div onClick={() => nav.push('profile', { userId: 'trump' })} style={{
-        margin: 16, background: PROTO.ink, color: '#fff', borderRadius: 14, padding: 16, position: 'relative', overflow: 'hidden', cursor: 'pointer'
+      <div role="button" tabIndex={0} onClick={() => nav.push('profile', { userId: 'trump' })} onKeyDown={(event) => activateOnKey(event, () => nav.push('profile', { userId: 'trump' }))} style={{
+        width: 'calc(100% - 32px)', margin: 16, background: PROTO.ink, color: '#fff', borderRadius: 14, padding: 16, position: 'relative', overflow: 'hidden', cursor: 'pointer', textAlign: 'left'
       }}>
         <div style={{ position: 'absolute', right: -10, top: 10, opacity: 0.22 }}>
           <svg width="160" height="80" viewBox="0 0 160 80">

@@ -27,7 +27,7 @@ export default function ScreenProfile({ lang, nav, params }) {
   return (
     <div style={{ background: PROTO.bg, height: '100%', overflow: 'auto', color: PROTO.ink, fontFamily: PROTO.font, position: 'relative' }}>
       <div style={{ position: 'sticky', top: 0, zIndex: 5, paddingTop: 54, paddingBottom: 10, paddingInline: 20, background: 'rgba(255,255,255,0.94)', backdropFilter: 'blur(20px)', borderBottom: `0.5px solid ${PROTO.hair}`, display: 'flex', alignItems: 'center', gap: 14 }}>
-        <div onClick={nav.back} style={{ cursor: 'pointer' }}><IcArrowL size={20}/></div>
+        <button type="button" className="mesh-button-reset" onClick={nav.back} aria-label={lang === 'zh' ? '返回' : 'Go back'} style={{ cursor: 'pointer', padding: 4 }}><IcArrowL size={20}/></button>
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 600, fontSize: 16, letterSpacing: '-0.01em' }}>{lang === 'zh' ? u.zh : u.name}</div>
           <div style={{ color: PROTO.muted, fontSize: 11, fontFamily: PROTO.mono }}>10.2K {t.posts}</div>
@@ -59,8 +59,8 @@ export default function ScreenProfile({ lang, nav, params }) {
           </div>
           {!isSelf && (
             <div style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
-              <div onClick={() => setFollowing(f => !f)} style={{ height: 36, padding: '0 14px', background: following ? '#fff' : PROTO.ink, color: following ? PROTO.ink : '#fff', border: `0.5px solid ${PROTO.ink}`, borderRadius: 10, display: 'flex', alignItems: 'center', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>{following ? t.followingState : t.follow}</div>
-              <div onClick={() => nav.push('dmThread', { user: userId })} style={{ width: 36, height: 36, border: `0.5px solid ${PROTO.hairStrong}`, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><IcMail size={16}/></div>
+              <button type="button" className="mesh-button-reset" onClick={() => setFollowing(f => !f)} aria-pressed={following} style={{ height: 36, padding: '0 14px', background: following ? '#fff' : PROTO.ink, color: following ? PROTO.ink : '#fff', border: `0.5px solid ${PROTO.ink}`, borderRadius: 10, display: 'flex', alignItems: 'center', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>{following ? t.followingState : t.follow}</button>
+              <button type="button" className="mesh-button-reset" onClick={() => nav.push('dmThread', { user: userId })} aria-label={lang === 'zh' ? '发私信' : 'Send message'} style={{ width: 36, height: 36, border: `0.5px solid ${PROTO.hairStrong}`, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><IcMail size={16}/></button>
             </div>
           )}
         </div>
@@ -97,8 +97,8 @@ export default function ScreenProfile({ lang, nav, params }) {
               {lang === 'zh' ? `${hops} 个人，把你和 ${u.zh} 连在一起。` : `${hops} ${hops === 1 ? 'person stands' : 'people stand'} between you and ${u.name.split(' ')[0]}.`}
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-              <div onClick={() => nav.push('network', { target: userId })} style={{ flex: 1, background: '#fff', color: PROTO.ink, height: 36, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>{t.showPath} <IcArrowR size={14} weight={2}/></div>
-              <div onClick={() => nav.push('dmThread', { user: presetEntry.pathIds[1], broker: true, target: userId })} style={{ height: 36, padding: '0 14px', border: '0.5px solid rgba(255,255,255,0.3)', borderRadius: 10, display: 'flex', alignItems: 'center', fontSize: 13, cursor: 'pointer' }}>{t.requestIntro}</div>
+              <button type="button" className="mesh-button-reset" onClick={() => nav.push('network', { target: userId })} style={{ flex: 1, background: '#fff', color: PROTO.ink, height: 36, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>{t.showPath} <IcArrowR size={14} weight={2}/></button>
+              <button type="button" className="mesh-button-reset" onClick={() => nav.push('dmThread', { user: presetEntry.pathIds[1], broker: true, target: userId })} style={{ height: 36, padding: '0 14px', border: '0.5px solid rgba(255,255,255,0.3)', borderRadius: 10, display: 'flex', alignItems: 'center', fontSize: 13, cursor: 'pointer' }}>{t.requestIntro}</button>
             </div>
           </div>
         )}

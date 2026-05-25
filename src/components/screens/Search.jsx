@@ -7,6 +7,13 @@ export default function ScreenSearch({ lang, nav }) {
   const t = MESH_I18N[lang]
   const [q, setQ] = React.useState('')
   const inputRef = React.useRef(null)
+  const focusSearch = () => inputRef.current?.focus()
+  const activateOnKey = (event, action) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      action()
+    }
+  }
 
   const allUsers = [
     ...Object.keys(PRESET_TARGETS).map(id => ({ id, hops: PRESET_TARGETS[id].pathIds.length - 1, isTarget: true })),
@@ -33,21 +40,21 @@ export default function ScreenSearch({ lang, nav }) {
               onChange={(e) => setQ(e.target.value)}
               placeholder={t.searchPh}
               style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', fontSize: 14, fontFamily: PROTO.font, color: PROTO.ink }}/>
-            {q && <div onClick={() => setQ('')} style={{ color: PROTO.muted, cursor: 'pointer', fontSize: 14 }}>×</div>}
+            {q && <button type="button" className="mesh-button-reset" onClick={() => setQ('')} aria-label={lang === 'zh' ? '清除搜索' : 'Clear search'} style={{ color: PROTO.muted, cursor: 'pointer', fontSize: 14 }}>×</button>}
           </div>
         </div>
       </div>
 
       {q.trim() === '' ? (
         <>
-          <div onClick={() => inputRef.current?.focus()} style={{ margin: 20, padding: 18, background: PROTO.ink, color: '#fff', borderRadius: 16, position: 'relative', overflow: 'hidden', cursor: 'pointer' }}>
+          <div onClick={focusSearch} style={{ margin: 20, padding: 18, background: PROTO.ink, color: '#fff', borderRadius: 16, position: 'relative', overflow: 'hidden', cursor: 'pointer' }}>
             <div style={{ fontFamily: PROTO.mono, fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.7 }}>{lang === 'zh' ? '人脉树搜索' : 'Network search'}</div>
             <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', marginTop: 8, lineHeight: 1.25 }}>
               {lang === 'zh' ? '输入任意名字，看看你们之间隔了几个人。' : 'Type any name. See who stands between you.'}
             </div>
             <div style={{ display: 'flex', gap: 6, marginTop: 14, flexWrap: 'wrap' }}>
               {['Sam Altman', 'Taylor Swift', 'Donald Trump'].map(s => (
-                <div key={s} onClick={(e) => { e.stopPropagation(); setQ(s); inputRef.current?.focus() }} style={{ padding: '4px 10px', borderRadius: 14, background: 'rgba(255,255,255,0.12)', fontSize: 12, border: '0.5px solid rgba(255,255,255,0.18)' }}>{s}</div>
+                <button type="button" className="mesh-button-reset" key={s} onClick={(e) => { e.stopPropagation(); setQ(s); inputRef.current?.focus() }} style={{ padding: '4px 10px', borderRadius: 14, background: 'rgba(255,255,255,0.12)', fontSize: 12, border: '0.5px solid rgba(255,255,255,0.18)' }}>{s}</button>
               ))}
             </div>
           </div>
@@ -75,8 +82,8 @@ export default function ScreenSearch({ lang, nav }) {
             const u = getUser(item.id)
             return (
               <div key={item.id} style={{ padding: '12px 20px', borderTop: `0.5px solid ${PROTO.hair}`, display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}>
-                <PAvatar user={u} size={42} onClick={() => nav.push('profile', { userId: item.id })}/>
-                <div style={{ flex: 1, minWidth: 0 }} onClick={() => nav.push('profile', { userId: item.id })}>
+                <PAvatar user={u} size={42} onClick={() => nav.push('profile', { userId: item.id })} ariaLabel={lang === 'zh' ? `打开${u.zh}主页` : `Open ${u.name} profile`}/>
+                <div role="button" tabIndex={0} style={{ flex: 1, minWidth: 0, textAlign: 'left', cursor: 'pointer' }} onClick={() => nav.push('profile', { userId: item.id })} onKeyDown={(event) => activateOnKey(event, () => nav.push('profile', { userId: item.id }))}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                     <span style={{ fontWeight: 600, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{lang === 'zh' ? u.zh : u.name}</span>
                     {item.isTarget && <span style={{ flexShrink: 0 }}><IcVerified size={12}/></span>}
@@ -85,9 +92,9 @@ export default function ScreenSearch({ lang, nav }) {
                   <div style={{ color: PROTO.muted, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>@{u.handle} · {u.role}</div>
                 </div>
                 {item.isTarget && (
-                  <div onClick={(e) => { e.stopPropagation(); nav.push('network', { target: item.id }) }} style={{ height: 30, padding: '0 12px', borderRadius: 8, background: PROTO.ink, color: '#fff', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600 }}>
+                  <button type="button" className="mesh-button-reset" onClick={(e) => { e.stopPropagation(); nav.push('network', { target: item.id }) }} style={{ height: 30, padding: '0 12px', borderRadius: 8, background: PROTO.ink, color: '#fff', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600 }}>
                     {t.showPath} <IcArrowR size={11} weight={2}/>
-                  </div>
+                  </button>
                 )}
               </div>
             )

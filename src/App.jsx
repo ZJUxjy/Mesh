@@ -3,7 +3,7 @@ import './index.css'
 import { PROTO } from './data/mesh-data'
 import { IOSDevice, IOSStatusBar } from './components/IOSFrame'
 import { PMark, PToast } from './components/Shared'
-import { IcArrowR } from './components/Icons'
+import ErrorBoundary from './components/ErrorBoundary'
 import ScreenFeed from './components/screens/Feed'
 import ScreenNetwork from './components/screens/Network'
 import ScreenProfile from './components/screens/Profile'
@@ -16,6 +16,12 @@ import ScreenDMThread from './components/screens/DMThread'
 
 const TAB_SCREENS = ['feed', 'search', 'network', 'notifs', 'dms', 'myprofile']
 
+function validNavStack(value) {
+  return Array.isArray(value) && value.length > 0 && value.every(entry => (
+    entry && typeof entry === 'object' && typeof entry.screen === 'string'
+  ))
+}
+
 export default function App() {
   const [lang, setLang] = React.useState('en')
   const [defaultLayout, setDefaultLayout] = React.useState('curve')
@@ -23,12 +29,22 @@ export default function App() {
   const [stack, setStack] = React.useState(() => {
     try {
       const raw = localStorage.getItem('mesh.nav')
-      if (raw) return JSON.parse(raw)
-    } catch (e) {}
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (validNavStack(parsed)) return parsed
+        console.warn('[Mesh] Ignoring invalid nav state:', parsed)
+      }
+    } catch (e) {
+      console.warn('[Mesh] Failed to restore nav state:', e)
+    }
     return [{ screen: 'feed' }]
   })
   React.useEffect(() => {
-    try { localStorage.setItem('mesh.nav', JSON.stringify(stack)) } catch (e) {}
+    try {
+      localStorage.setItem('mesh.nav', JSON.stringify(stack))
+    } catch (e) {
+      console.warn('[Mesh] Failed to persist nav state:', e)
+    }
   }, [stack])
 
   const [toast, setToast] = React.useState('')
@@ -38,6 +54,9 @@ export default function App() {
     clearTimeout(toastTimer.current)
     toastTimer.current = setTimeout(() => setToast(''), 1800)
   }
+  React.useEffect(() => {
+    return () => clearTimeout(toastTimer.current)
+  }, [])
 
   const top = stack[stack.length - 1]
   const nav = {
@@ -69,6 +88,7 @@ export default function App() {
   }
 
   const [tweaksOpen, setTweaksOpen] = React.useState(false)
+  const screenKey = JSON.stringify(top)
 
   return (
     <div style={{
@@ -98,7 +118,13 @@ export default function App() {
         <IOSDevice width={390} height={844} dark={false}>
           <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', borderRadius: 47 }}>
             <div style={{ position: 'absolute', inset: 0 }}>
-              {screenFor(top)}
+              <ErrorBoundary
+                resetKey={screenKey}
+                lang={lang}
+                onReset={() => nav.replace('feed')}
+              >
+                {screenFor(top)}
+              </ErrorBoundary>
             </div>
             <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 99, pointerEvents: 'none' }}>
               <IOSStatusBar dark={false}/>
@@ -114,7 +140,7 @@ export default function App() {
       </div>
 
       {/* Tweaks toggle */}
-      <div onClick={() => setTweaksOpen(o => !o)} style={{
+      <button type="button" className="mesh-button-reset" onClick={() => setTweaksOpen(o => !o)} aria-label={lang === 'zh' ? '打开设置' : 'Open settings'} style={{
         position: 'fixed', bottom: 16, right: 16, width: 40, height: 40, borderRadius: 12,
         background: 'rgba(250,249,247,.78)', backdropFilter: 'blur(24px)',
         border: '0.5px solid rgba(255,255,255,.6)',
@@ -126,7 +152,7 @@ export default function App() {
           <circle cx="12" cy="12" r="3"/>
           <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 19.4 9c.2.4.5.7 1 .8H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
         </svg>
-      </div>
+      </button>
 
       {/* Tweaks panel */}
       {tweaksOpen && (
@@ -141,7 +167,7 @@ export default function App() {
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 8px 10px 14px' }}>
             <b style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.01em' }}>Tweaks</b>
-            <button onClick={() => setTweaksOpen(false)} style={{ appearance: 'none', border: 0, background: 'transparent', color: 'rgba(41,38,27,.55)', width: 22, height: 22, borderRadius: 6, cursor: 'pointer', fontSize: 13, lineHeight: 1 }}>✕</button>
+            <button type="button" onClick={() => setTweaksOpen(false)} aria-label={lang === 'zh' ? '关闭设置' : 'Close settings'} style={{ appearance: 'none', border: 0, background: 'transparent', color: 'rgba(41,38,27,.55)', width: 22, height: 22, borderRadius: 6, cursor: 'pointer', fontSize: 13, lineHeight: 1 }}>✕</button>
           </div>
           <div style={{ padding: '2px 14px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: 'rgba(41,38,27,.45)' }}>
@@ -156,7 +182,7 @@ export default function App() {
                 width: 'calc(50% - 2px)',
               }} />
               {[{ v: 'en', l: 'English' }, { v: 'zh', l: '中文' }].map(o => (
-                <button key={o.v} onClick={() => setLang(o.v)} style={{
+                <button type="button" key={o.v} onClick={() => setLang(o.v)} aria-pressed={lang === o.v} style={{
                   appearance: 'none', position: 'relative', zIndex: 1, flex: 1, border: 0,
                   background: 'transparent', color: 'inherit', font: 'inherit', fontWeight: 500,
                   minHeight: 22, borderRadius: 6, cursor: 'pointer', padding: '4px 6px',
@@ -192,12 +218,12 @@ export default function App() {
               {lang === 'zh' ? '快速跳转' : 'Quick jump'}
             </div>
             {[
-              { label: lang === 'zh' ? '回到首页' : 'Back to feed', action: () => nav.replace('feed') },
-              { label: lang === 'zh' ? '打开人脉树' : 'Open Network', action: () => nav.replace('network', { target: 'trump' }) },
-              { label: lang === 'zh' ? '特朗普主页' : "Trump’s profile", action: () => nav.replace('profile', { userId: 'trump' }) },
-              { label: lang === 'zh' ? '请求引荐 (DM)' : 'Request intro (DM)', action: () => nav.replace('dmThread', { user: 'hong', broker: true, target: 'marcus' }) },
-            ].map((btn, i) => (
-              <button key={i} onClick={() => { btn.action(); setTweaksOpen(false) }} style={{
+              { id: 'feed', label: lang === 'zh' ? '回到首页' : 'Back to feed', action: () => nav.replace('feed') },
+              { id: 'network', label: lang === 'zh' ? '打开人脉树' : 'Open Network', action: () => nav.replace('network', { target: 'trump' }) },
+              { id: 'trump-profile', label: lang === 'zh' ? '特朗普主页' : "Trump’s profile", action: () => nav.replace('profile', { userId: 'trump' }) },
+              { id: 'intro-dm', label: lang === 'zh' ? '请求引荐 (DM)' : 'Request intro (DM)', action: () => nav.replace('dmThread', { user: 'hong', broker: true, target: 'marcus' }) },
+            ].map((btn) => (
+              <button type="button" key={btn.id} onClick={() => { btn.action(); setTweaksOpen(false) }} style={{
                 appearance: 'none', height: 26, padding: '0 12px', border: 0, borderRadius: 7,
                 background: 'rgba(0,0,0,.78)', color: '#fff', font: 'inherit', fontWeight: 500, cursor: 'pointer',
               }}>{btn.label}</button>
